@@ -644,3 +644,13 @@ Se o jogo usa iframe de mesma origem, chame
 `const parar = acompanharAreaSeguraDoFrame(frame)` depois de inserir o iframe
 e chame `parar()` antes de removê-lo. O SDK propaga mudanças de orientação e de
 barras do sistema mesmo se a largura e a altura permanecerem iguais.
+
+### Recuperação gráfica
+
+Antes de criar o renderizador, chame `protegerSessaoGrafica(host.armazenamento)`.
+Se `modoSeguro` vier ativo, carregue um perfil leve e só volte a aplicar configurações
+mais exigentes quando o jogador escolher. Use `falha()` na perda inesperada de contexto e
+`encerrar()` antes do descarte intencional da GPU. A saída da página limpa o marcador e o
+retorno do cache o rearma. O marcador sinaliza uma sessão interrompida, sem diagnosticar
+a causa. Requer armazenamento persistente. Outra aba com o mesmo jogo aberto também pode
+ativar a proteção, de forma conservadora. Não contém dados da conta.
