@@ -616,3 +616,15 @@ in the browser, and in tests.
 Requirements: Node 24 (22 minimum) and Yarn 1.22. Run `yarn install --ignore-scripts`, then
 `yarn verificar`. The code and comments are in Brazilian Portuguese, which is the canonical
 language of the project; issues and pull requests in English are welcome. MIT licensed.
+
+### Menu da sessão · 0.10.0
+
+O contrato 1 aceita a capacidade opcional `menu`. Só exiba uma saída própria se o host oferecer
+`host.menu`. Chame `host.menu.inicio(true)` quando o menu inicial com a saída aparecer e
+`host.menu.inicio(false)` ao sair dele. Depois de salvar, o botão Sair chama `host.menu.sair()`.
+O botão de voltar da partida continua a cargo do jogo. Jogos antigos recebem a saída do hospedeiro.
+
+O host cria um `criarMenuDeJogo({ alvo, sair, ativo, aoMudar })` por montagem. Encaminhe os
+eventos locais para `evento(nome)`, exponha `menu` e `tela` no host e chame `encerrar()` ao
+desmontar. Use um alvo que contenha também os menus e diálogos. Tela cheia nativa depende de
+um gesto do jogador. O hospedeiro precisa ocupar a área disponível mesmo se o pedido for recusado.

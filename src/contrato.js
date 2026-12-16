@@ -77,6 +77,12 @@ export const CAPACIDADES = Object.freeze({
     porque:
       'atual() devolve um dos dez idiomas. O texto do jogo mora no jogo e desce quando ele monta, não no pacote de entrada do RoqueOS.',
   },
+  menu: {
+    obrigatoria: false,
+    forma: { sair: FN, inicio: FN },
+    porque:
+      'O menu inicial do jogo pode fechar somente a própria montagem. inicio(visivel) informa a presença de uma saída nativa ao hospedeiro.',
+  },
   tela: {
     obrigatoria: false,
     forma: { alternarTelaCheia: FN, emTelaCheia: FN },
