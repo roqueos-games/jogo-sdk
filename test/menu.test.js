@@ -80,3 +80,20 @@ test('saída com solicitação em voo e resposta tardia', async () => {
   assert.equal(await pedido, false)
   assert.equal(a.doc.fullscreenElement, null)
 })
+
+test('iniciar e reiniciar com um gesto nunca pede tela cheia', async () => {
+  let pedidos = 0
+  const { controle, eventos, doc } = exemplo(() => pedidos++)
+  controle.evento('game_start')
+  controle.evento('game_restart')
+  assert.equal(pedidos, 0)
+  assert.deepEqual(eventos, [{ inicio: false }, { inicio: false }])
+  assert.equal(await controle.tela.alternarTelaCheia(), true)
+  controle.evento('game_restart')
+  assert.equal(pedidos, 1)
+  assert.equal(await controle.tela.alternarTelaCheia(), false)
+  controle.evento('game_start')
+  assert.equal(doc.fullscreenElement, null)
+  assert.equal(pedidos, 1)
+  controle.encerrar()
+})
