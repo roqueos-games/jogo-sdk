@@ -629,3 +629,18 @@ eventos locais para `evento(nome)`, exponha `menu` e `tela` no host e chame `enc
 desmontar. Use um alvo que contenha também os menus e diálogos. Só peça tela cheia nativa
 quando a pessoa escolher essa ação. Iniciar ou reiniciar uma partida preserva o modo atual.
 O hospedeiro precisa ocupar a área disponível mesmo se o pedido for recusado.
+
+### Área segura
+
+Mantenha o cenário até a borda e posicione os controles dentro dos recuos
+`--ros-jogo-safe-top`, `--ros-jogo-safe-right`, `--ros-jogo-safe-bottom` e
+`--ros-jogo-safe-left`. Para rodar fora do host use, por exemplo,
+`var(--ros-jogo-safe-bottom, env(safe-area-inset-bottom, 0px))`.
+Zero é um valor válido. A janela pode já ter afastado o jogo da barra do sistema.
+
+O host calcula os quatro recuos em pixels CSS com
+`areaSeguraDoJogo(insets, palco.getBoundingClientRect(), { width, height })`.
+Se o jogo usa iframe de mesma origem, chame
+`const parar = acompanharAreaSeguraDoFrame(frame)` depois de inserir o iframe
+e chame `parar()` antes de removê-lo. O SDK propaga mudanças de orientação e de
+barras do sistema mesmo se a largura e a altura permanecerem iguais.

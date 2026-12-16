@@ -94,3 +94,4 @@ export function definirJogo({ id, capacidades = [], montar } = {}) {
 }
 
 export { criarMenuDeJogo } from './menu.js'
+export { areaSeguraDoJogo, acompanharAreaSeguraDoFrame } from './areaSegura.js'
