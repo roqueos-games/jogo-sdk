@@ -18,6 +18,9 @@ _English | [Português](pt-BR/INTEGRACOES.md)_
 8. [Sound and the entry screen](#8-sound-and-the-entry-screen)
 9. [The host side](#9-the-host-side)
 10. [CI: `jogo check --json`](#10-ci-jogo-check---json)
+11. [Strict loading and complete scenes](#11-strict-loading-and-complete-scenes-071-to-074)
+12. [Public world with combat: `mundo`](#12-public-world-with-combat-mundo-080-and-090)
+13. [Session menu: `menu`](#13-session-menu-menu-0100)
 
 The code and its comments are in Portuguese, the project's canonical language; the code blocks below are the same in both languages.
 
@@ -238,3 +241,85 @@ node node_modules/@roqueos-games/jogo-sdk/bin/jogo.mjs check --json
 ```
 
 It prints one line of JSON, `{ "ok": boolean, "pasta": "<absolute path>", "secoes": [{ "secao": "<name>", "problemas": ["..."] }] }`, and exits 1 when `ok` is `false` ([`bin/jogo.mjs`](../bin/jogo.mjs)). The `bin` entry in [`package.json`](../package.json) also exposes it as `jogo` inside the game, so `yarn jogo check` works there.
+
+## 11. Strict loading and complete scenes (0.7.1 to 0.7.4)
+
+### Optional strict loading (0.7.1)
+
+The default mode keeps the earlier policy: a step finishes even when it fails, and the ceiling lets the player in. For scenes that may only appear complete, use `estrita: true` and close the registration explicitly with `selar()`:
+
+```js
+const carga = criarCarga({ estrita: true, manager: THREE.DefaultLoadingManager, teto: 30000 })
+const cenarioPronto = montarCenarioCompleto().then((r) => {
+  if (r.faltaram.length) throw new Error('cenário incompleto')
+})
+carga.etapa('cenario', cenarioPronto)
+carga.etapa('quadro', cenarioPronto.then(prepararPrimeiroQuadroCompleto))
+// Waits for the preparation; an audio failure is still tolerated. Does not make the models optional.
+carga.etapa('sons', audio.preparar(), { opcional: true, aguardar: true })
+carga.aoMudar(({ progresso, etapa, erro }) => desenharEntrada(progresso, etapa, erro?.codigo))
+carga.selar()
+try {
+  await carga.pronto
+  revelarCena()
+} catch (erro) {
+  mostrarFalhaComNovaTentativa(erro.codigo)
+}
+// On unmount, even while the entry screen is still waiting:
+// carga.liberar()
+```
+
+`montarCenarioCompleto`, `prepararPrimeiroQuadroCompleto` and the UI functions belong to the producer, not to this SDK. Strict loading waits for the promises; it does not inspect meshes, compile shaders or validate images. The producer rejects the step when a required resource is missing, including when a loader returns `{ faltaram }`, false or null instead of throwing. A fulfilled promise, even without a value, means the producer confirmed success. The stage stays covered until the first complete frame; this helper alone does not change how the game draws.
+
+- Register each name once, before sealing. Names are ASCII logical labels of 1 to 32 characters (`mesa`, `mapas_pbr`, `primeiro-quadro`), starting with a letter, then letters, digits, `_` or `-`. Never pass a URL, path or credential as a name. An invalid label is refused without echoing the input.
+- `selar()` blocks any later registration, optional ones included. Every required step must fulfil its promise; there is no early success from a fast first step. Forgetting to seal ends in the ceiling error. Sealing with no required steps explicitly confirms there is nothing needed; pending optional steps without `aguardar` do not block that success.
+- Optional steps without `aguardar` do not block, do not count toward the percentage and may fail later. Their rejections are consumed; the producer watches the original promise if it wants to diagnose or offer another UI. Visible assets the scene needs cannot be classed as optional.
+- Since 0.7.4, `{ opcional: true, aguardar: true }` waits for settlement: resolving (false included) or rejecting both finish that step. It counts toward progress and the current step, and blocks `pronto` until the preparation ends. It does not require recordings to be available, a gesture unlock or audible sound. The existing global ceiling succeeds when the registration is sealed and every required step succeeded, even with awaited optional steps still pending. If a required step is missing, the same ceiling rejects with `tempo-esgotado` and the names of the required steps; forgetting to seal is still an error. No per-step deadline is created. The options must be boolean `true`; `aguardar` without `opcional` does not turn a required failure into a tolerated one. Without the new opt-in, the earlier contracts stay.
+- `pronto` keeps a single decision: it resolves with no value on success and rejects on failure. An internal reaction avoids an unobserved global rejection, but `await carga.pronto` still rejects. The helper never turns a failure into success. A retry creates a new load; it does not reuse the old one. Releasing does not abort the producer's downloads: the producer cancels or discards its own tasks.
+- `fechada()` means a terminal state, failure and cancellation included. Use `sucesso()` and `erro()` or await `pronto` to decide when to reveal. The `aoMudar` state keeps `progresso`, `etapa`, `fechada` and adds `sucesso`, `erro`, `selada`. Progress is monotonic and stays below 1 until real success; the LoadingManager does not finish steps on its own.
+- Errors carry a generic message, `.codigo` and `.etapas` (logical names), with no original cause or URL. Codes: `etapa-falhou`, `tempo-esgotado`, `cancelada`, `registro-fechado`, `etapa-invalida`, `etapa-duplicada`. An invalid or duplicate step, or one registered after sealing, throws at the call and fails a load that is still pending; a load already terminal keeps its original decision.
+- `liberar()` cancels a pending load, rejects `pronto` with `cancelada`, restores callbacks, clears the timer and listeners, without notifying a UI that is already unmounted. Late resolutions are ignored.
+
+### Models with complete dependencies (0.7.2)
+
+GLTFLoader can fulfil `loadAsync` even when an internal texture fails. The optional mode `criarCenario({ THREE, GLTFLoader, ..., estrito: true })` catches that error with a private LoadingManager per model and records the id in `faltaram`. The producer must reject its step when `faltaram.length` is not zero; the scene does not switch to an error UI by itself.
+
+Whoever uses `criarCarregador` directly also passes `LoadingManager: THREE.LoadingManager` and `estrito: true`. `modelo`/`preparar` reject with `codigo: 'MODELO_INCOMPLETO'`, with no URL or original cause in the error. The failure is dropped from the cache so a retry is possible; concurrent models do not share the error signal. An external manager can still resolve URLs; strict mode does not change its callbacks or those of the DefaultLoadingManager. Global file progress is not promised by this private manager, and the model's task stays the source of completion.
+
+Without `estrito: true`, the earlier policy stays. This check confirms the result of the loader and its dependencies; the game still checks the expected content and prepares the first complete frame before revealing the canvas. It does not prove pixels, performance or a physical GPU.
+
+### Abandoning a scene before using it (0.7.3)
+
+`criarCenario` offers an optional, synchronous and idempotent `liberar()` to abandon an invalid or cancelled load **before handing its resources to the game**. It releases the geometry, materials, maps and HDR already received, deduplicating shared resources, clears tables and cache, and also disposes late arrivals. It does not abort network requests. A `carregar` call still pending rejects with `codigo: 'CENARIO_ENCERRADO'` when it finishes; its arrivals do not repopulate the scene.
+
+```js
+const cenario = criarCenario({ THREE, GLTFLoader, RGBELoader, base, perfil, estrito: true })
+try {
+  const { faltaram } = await cenario.carregar(fontes)
+  if (!vivo || faltaram.length) throw new Error('Cenário indisponível.')
+} catch (erro) {
+  cenario.liberar() // before modelo/vestir/aplicarCeu hand the resources over
+  throw erro
+}
+// Only now hand the resources to the game's valid scene.
+```
+
+After `liberar`, `carregar` rejects without downloading; `modelo`, `vestir` and `aplicarCeu` throw the same safe error. `tem` returns false, `ceu` becomes null and `faltaram` empty. To retry, create another scene. Without calling this method, the `faltaram` policy and the host contract stay the same; there is no automatic abandon on failure and `criarCarregador.esquecer()` keeps its earlier behaviour.
+
+**Who owns the resources:** model clones share geometry, materials and maps with the originals. After adding those clones to the scene, dressing materials or applying the HDR, the game must coordinate disposal across every owner. Do not call `cenario.liberar()` after a successful handover, and do not treat it as a generic scene destroy: textures cloned by `vestir` and the PMREM environment created by `aplicarCeu` pass to the game and need their own disposal.
+
+## 12. Public world with combat: `mundo` (0.8.0 and 0.9.0)
+
+`host.mundo` is optional and separate from `presenca` and `salaAoVivo`, which keep their earlier shapes. It does not create private rooms: the server keeps the same monsters, bosses and schedules for everyone in the region. The game calls `configurar(ficha)` before `entrar({mapa,pose,aparencia})`; entering only completes after the first authoritative snapshot. `acao(intent)` sends an intent, with no damage, HP or UID computed by the client; the host assigns the monotonic cursor and authenticates. `observarEstado(fn)` delivers `{v:1,mapa,revisao,tempo,mobs,eu,eventos,recompensas}` or an explicit error. Times are epoch ms; `eu.prog` already includes granted XP. The client applies each grant once, saves its id with the progress and only then calls `confirmarRecompensa(id)`. Dropping the connection does not authorise solo combat or gains as if they were online.
+
+The sheet `{heroiId,classId,prog,equipment,pocoes?,condicoes?}` is at most 3800 bytes and holds only what the server needs to validate or import the hero and derive attributes. The pure functions in `@roqueos-games/jogo-sdk/mundo` check the transport shapes; they do not replace server-side validation of equipment, range, cooldown, resource and damage. The host authenticates first and sends the sheet in a second frame, keeping the credential out of the URL and out of the game. Local hosts do not announce an authoritative world they do not have; they may omit the capability. Older games and hosts that only implement presence stay valid under contract v1.
+
+Since 0.9.0, the optional method `mundo.poseComControle(pose, {v:1,seq,epoca})` reconciles predicted walking with the server's `eu.movimento` cursor. The pose sequence is independent of `ultimaAcao`; the snapshot may confirm `seq:0` before the first send. `conferirControleDoMovimento(c, {snapshot:true})` validates that snapshot; when sending, the sequence must be positive. The epoch is opaque and belongs to the server. When it changes, the game drops in-flight moves and applies the canonical position. Without the method or the DTO, the game uses the earlier path. The required shape of `mundo` and the signature of `presenca.pose` do not change.
+
+`condicoes` reports load and posture to apply the legacy weight and regeneration rules. The `pessoal {ficha,xp,pocoesDelta?,operacaoId}` actions keep the progression of the legacy services: the operation id is saved before sending and prevents a repeat after reconnecting. This explicitly keeps the earlier trust in personal progress; it does not certify prices, inventory or quests as an anti-fraud economy. HP, damage and combat rewards are not part of that update. Healing at the fountain is a separate intent, validated by proximity on the server, and no sheet update heals or resets cooldowns.
+
+## 13. Session menu: `menu` (0.10.0)
+
+Contract 1 accepts the optional `menu` capability. Only show an exit of your own if the host offers `host.menu`. Call `host.menu.inicio(true)` when the start menu with the exit appears and `host.menu.inicio(false)` when leaving it. After saving, the Exit button calls `host.menu.sair()`. The in-match back button stays the game's job. Older games get the host's exit.
+
+The host creates one `criarMenuDeJogo({ alvo, sair, ativo, aoMudar })` per mount. Forward local events to `evento(nome)`, expose `menu` and `tela` on the host and call `encerrar()` on unmount. Use a target that also contains the menus and dialogs. Native fullscreen depends on a player gesture. The host must fill the available area even if the request is refused.

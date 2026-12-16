@@ -92,3 +92,5 @@ export function definirJogo({ id, capacidades = [], montar } = {}) {
     },
   })
 }
+
+export { criarMenuDeJogo } from './menu.js'
