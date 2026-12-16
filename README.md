@@ -654,3 +654,11 @@ mais exigentes quando o jogador escolher. Use `falha()` na perda inesperada de c
 retorno do cache o rearma. O marcador sinaliza uma sessão interrompida, sem diagnosticar
 a causa. Requer armazenamento persistente. Outra aba com o mesmo jogo aberto também pode
 ativar a proteção, de forma conservadora. Não contém dados da conta.
+
+### Controles de toque
+
+Use `const parar = protegerGestosDoJogo(raiz)` uma vez no host e chame
+`parar()` ao desmontar. A proteção vale dentro do palco e dos iframes de mesma
+origem. Não cancela eventos de ponteiro do jogo. Campos de texto mantêm os menus
+de edição. Use `data-gestos-nativos` em conteúdo selecionável. O sistema operacional
+continua responsável pelos gestos das bordas e pelos atalhos físicos.
