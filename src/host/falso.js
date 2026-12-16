@@ -126,6 +126,15 @@ export function criarHostFalso({
         return () => ouvintes.idioma.delete(fn)
       },
     },
+    menu: {
+      sair() {
+        anotar('menu', 'sair', [])
+        return true
+      },
+      inicio(visivel) {
+        anotar('menu', 'inicio', [visivel])
+      },
+    },
     tela: {
       async alternarTelaCheia() {
         estado.telaCheia = !estado.telaCheia

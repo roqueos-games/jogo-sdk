@@ -18,6 +18,9 @@ _[English](../INTEGRATIONS.md) | Português_
 8. [Som e a tela de entrada](#8-som-e-a-tela-de-entrada)
 9. [O lado do host](#9-o-lado-do-host)
 10. [CI: `jogo check --json`](#10-ci-jogo-check---json)
+11. [Carga estrita e cenário completo](#11-carga-estrita-e-cenário-completo-071-a-074)
+12. [Mundo público com combate: `mundo`](#12-mundo-público-com-combate-mundo-080-e-090)
+13. [Menu da sessão: `menu`](#13-menu-da-sessão-menu-0100)
 
 O código e os comentários dele são em português, o idioma canônico do projeto; os blocos de código abaixo são os mesmos nos dois idiomas.
 
@@ -238,3 +241,170 @@ node node_modules/@roqueos-games/jogo-sdk/bin/jogo.mjs check --json
 ```
 
 Ele imprime uma linha de JSON, `{ "ok": boolean, "pasta": "<caminho absoluto>", "secoes": [{ "secao": "<nome>", "problemas": ["..."] }] }`, e sai 1 quando `ok` é `false` ([`bin/jogo.mjs`](../../bin/jogo.mjs)). A entrada `bin` do [`package.json`](../../package.json) também o expõe como `jogo` dentro do jogo, então `yarn jogo check` funciona lá.
+
+## 11. Carga estrita e cenário completo (0.7.1 a 0.7.4)
+
+### Carga estrita opcional (0.7.1)
+
+O modo padrão acima preserva a política anterior: a etapa termina mesmo se falhar, e o teto
+libera a entrada. Para cenas que só podem aparecer completas, use `estrita: true` e encerre
+explicitamente o registro com `selar()`:
+
+```js
+const carga = criarCarga({ estrita: true, manager: THREE.DefaultLoadingManager, teto: 30000 })
+const cenarioPronto = montarCenarioCompleto().then((r) => {
+  if (r.faltaram.length) throw new Error('cenário incompleto')
+})
+carga.etapa('cenario', cenarioPronto)
+carga.etapa('quadro', cenarioPronto.then(prepararPrimeiroQuadroCompleto))
+// Espera o preparo; falha de áudio continua tolerada. Não torna os modelos opcionais.
+carga.etapa('sons', audio.preparar(), { opcional: true, aguardar: true })
+carga.aoMudar(({ progresso, etapa, erro }) => desenharEntrada(progresso, etapa, erro?.codigo))
+carga.selar()
+try {
+  await carga.pronto
+  revelarCena()
+} catch (erro) {
+  mostrarFalhaComNovaTentativa(erro.codigo)
+}
+// Ao desmontar, inclusive enquanto a entrada ainda espera:
+// carga.liberar()
+```
+
+`montarCenarioCompleto`, `prepararPrimeiroQuadroCompleto` e as funções de UI são do produtor,
+não exports deste SDK. A carga estrita espera as promessas; não inspeciona malhas, não compila
+shaders e não valida imagens. O produtor rejeita a etapa quando faltar um recurso obrigatório,
+inclusive quando um loader devolver `{ faltaram }`, false ou null em vez de lançar. Promessa
+cumprida, inclusive sem valor, significa que o produtor confirmou sucesso. O palco permanece
+encoberto até o primeiro quadro completo; este helper sozinho não muda o desenho do jogo.
+
+- Registre cada nome uma vez, antes do selo. Nomes são rótulos lógicos ASCII de 1 a 32 caracteres
+  (`mesa`, `mapas_pbr`, `primeiro-quadro`), começando por letra, depois letras/números/`_`/`-`.
+  Nunca entregue URL, caminho ou credencial como nome. Rótulo inválido é recusado sem ecoar a entrada.
+- `selar()` impede qualquer registro posterior, inclusive de opcional. Todas as obrigatórias
+  precisam cumprir suas promessas; não existe sucesso antecipado de uma primeira etapa rápida.
+  Esquecer o selo leva ao erro de teto. Selar sem obrigatórias confirma explicitamente que não
+  há tarefas necessárias; opcionais sem `aguardar` pendentes não impedem esse sucesso.
+- Opcionais sem `aguardar` não bloqueiam, não participam da porcentagem e podem falhar depois.
+  Suas rejeições são consumidas; o produtor observa a promessa original se quiser diagnosticar
+  ou oferecer outra UI. Assets visíveis necessários não podem ser classificados como opcionais.
+- Desde 0.7.4, `{ opcional: true, aguardar: true }` espera o settlement: tanto resolver (inclusive
+  false) como rejeitar conclui essa etapa. Ela participa do progresso/etapa atual e impede pronto
+  antes do preparo terminar. Não exige gravações disponíveis, desbloqueio por gesto ou som audível.
+  O teto global já existente conclui com sucesso se o registro foi selado e todas as obrigatórias
+  terminaram com sucesso, mesmo com opcionais aguardadas ainda pendentes. Se faltar obrigatória,
+  o mesmo teto rejeita com `tempo-esgotado` e nomes das obrigatórias; esquecer o selo continua erro.
+  Nenhum prazo por etapa é criado. As opções precisam ser boolean true; `aguardar` sem `opcional`
+  não converte falha obrigatória em tolerada. Sem o novo opt-in, os contratos anteriores continuam.
+- `pronto` mantém uma única decisão: resolve sem valor em sucesso, rejeita em falha. Uma reação
+  interna evita rejeição global não observada, mas `await carga.pronto` continua a rejeitar.
+  A falha não é convertida em sucesso pelo helper. Nova tentativa cria outra carga; não reutiliza
+  a antiga. A liberação não aborta downloads do produtor: ele cancela/descarta suas tarefas.
+- `fechada()` significa estado terminal, inclusive falha/cancelamento. Use `sucesso()` e
+  `erro()` ou aguarde `pronto` para decidir a revelação. O estado de `aoMudar` conserva
+  `progresso`, `etapa`, `fechada` e acrescenta `sucesso`, `erro`, `selada`. O progresso é
+  monotônico e fica abaixo de 1 até sucesso real; o LoadingManager não conclui etapas sozinho.
+- Erros têm mensagem genérica, `.codigo` e `.etapas` (nomes lógicos), sem causa original ou URL.
+  Códigos: `etapa-falhou`, `tempo-esgotado`, `cancelada`, `registro-fechado`, `etapa-invalida`,
+  `etapa-duplicada`. A etapa inválida/duplicada ou registrada após o selo lança na chamada e
+  reprova uma carga ainda pendente; uma carga já terminal mantém sua decisão original.
+- `liberar()` cancela uma carga pendente, rejeita `pronto` com `cancelada`, restaura callbacks,
+  limpa timer e ouvintes, sem notificar a UI já desmontada. Resoluções tardias são ignoradas.
+
+### Modelos com dependências completas (0.7.2)
+
+O GLTFLoader pode cumprir `loadAsync` mesmo se uma textura interna falhar. O modo opcional
+`criarCenario({ THREE, GLTFLoader, ..., estrito: true })` detecta esse erro com um
+LoadingManager privado por modelo e registra o id em `faltaram`. O produtor precisa rejeitar
+sua etapa quando `faltaram.length` for diferente de zero; o cenário não muda automaticamente
+para um erro de UI.
+
+Quem usa `criarCarregador` diretamente entrega também `LoadingManager: THREE.LoadingManager` e
+`estrito: true`. `modelo`/`preparar` rejeitam com `codigo: 'MODELO_INCOMPLETO'`, sem URL ou causa
+original no erro. A falha é retirada do cache para permitir nova tentativa; modelos concorrentes
+não compartilham o sinal de erro. Um manager externo pode resolver URLs; o modo estrito não
+modifica seus callbacks nem os do DefaultLoadingManager. Progresso global de arquivos não é
+prometido por esse manager privado, e a tarefa do modelo continua sendo a fonte de conclusão.
+
+Sem `estrito: true`, permanece a política anterior. Esse controle confirma o resultado do
+loader e de suas dependências; o jogo ainda verifica o conteúdo esperado e prepara o primeiro
+quadro completo antes de revelar o canvas. Não prova pixels, desempenho ou GPU física.
+
+### Abandonar um cenário antes de usá-lo (0.7.3)
+
+`criarCenario` oferece `liberar()` opcional, síncrono e idempotente para abandonar uma carga
+inválida ou cancelada **antes de transferir seus recursos ao jogo**. Ele libera geometria,
+materiais, mapas e HDR já recebidos, deduplicando recursos compartilhados, limpa tabelas/cache
+e descarta também chegadas tardias. Não aborta pedidos de rede. Uma chamada `carregar` ainda
+pendente rejeita com `codigo: 'CENARIO_ENCERRADO'` ao terminar; suas chegadas não repopulam o cenário.
+
+```js
+const cenario = criarCenario({ THREE, GLTFLoader, RGBELoader, base, perfil, estrito: true })
+try {
+  const { faltaram } = await cenario.carregar(fontes)
+  if (!vivo || faltaram.length) throw new Error('Cenário indisponível.')
+} catch (erro) {
+  cenario.liberar() // antes de modelo/vestir/aplicarCeu transferirem recursos
+  throw erro
+}
+// Só agora transferir os recursos à cena válida do jogo.
+```
+
+Após `liberar`, `carregar` rejeita sem baixar; `modelo`, `vestir` e `aplicarCeu` lançam o mesmo
+erro seguro. `tem` retorna false, `ceu` fica null e `faltaram` vazio. Para repetir, crie outro cenário.
+Sem chamar esse método, a política de `faltaram` e o contrato do host continuam iguais; não há
+abandono automático por falha e `criarCarregador.esquecer()` mantém seu comportamento anterior.
+
+**Dono dos recursos:** clones de modelos compartilham geometria, materiais e mapas com os
+originais. Depois de adicionar esses clones à cena, vestir materiais ou aplicar o HDR, o jogo
+precisa coordenar o descarte de todos os donos. Não chame `cenario.liberar()` depois de uma
+transferência bem-sucedida nem o trate como destroy genérico da cena: texturas clonadas por
+`vestir` e o ambiente PMREM criado por `aplicarCeu` passam ao jogo e precisam de seu descarte próprio.
+
+## 12. Mundo público com combate: `mundo` (0.8.0 e 0.9.0)
+
+`host.mundo` é opcional e separado de `presenca` e `salaAoVivo`, que preservam as formas
+anteriores. Não cria salas privadas: o servidor mantém os mesmos monstros, chefes e horários
+para todos na região. O jogo chama `configurar(ficha)` antes de `entrar({mapa,pose,aparencia})`;
+a entrada só conclui depois do primeiro snapshot autoritativo. `acao(intent)` envia intenção,
+sem dano/HP/UID calculados pelo cliente; quem atribui o cursor monotônico e autentica é o host.
+`observarEstado(fn)` entrega `{v:1,mapa,revisao,tempo,mobs,eu,eventos,recompensas}` ou erro
+explícito. Os horários são epochms; `eu.prog` já inclui XP concedida. O cliente aplica cada
+concessão uma vez, salva seu identificador junto ao progresso e só depois chama
+`confirmarRecompensa(id)`. Cair não autoriza combate/ganhos solo como se fossem online.
+
+A ficha `{heroiId,classId,prog,equipment,pocoes?,condicoes?}` tem até 3800 bytes e contém apenas o
+necessário para o servidor validar/importar o herói e derivar atributos. As funções puras em
+`@roqueos-games/jogo-sdk/mundo` conferem os formatos de transporte; não substituem validação de
+equipamento, alcance, recarga, recurso e dano no servidor. O host autentica primeiro e envia a
+ficha em um segundo quadro, mantendo a credencial fora de URL e do jogo. Os hosts locais não
+anunciam um mundo autoritativo que não possuem; podem omitir a capacidade. Jogos antigos e
+hosts que só implementam presença continuam válidos no contrato v1.
+
+Desde 0.9.0, o método opcional `mundo.poseComControle(pose, {v:1,seq,epoca})` permite
+reconciliar caminhada prevista com o cursor `eu.movimento` do servidor. A sequência de pose
+é independente de `ultimaAcao`; o snapshot pode confirmar `seq:0` antes do primeiro envio.
+`conferirControleDoMovimento(c, {snapshot:true})` valida esse retrato; no envio, a sequência
+precisa ser positiva. A época é opaca e pertence ao servidor. Quando muda, o jogo descarta
+movimentos em voo e aplica a posição canônica. Sem método ou DTO, o jogo usa o caminho
+anterior. A forma obrigatória de `mundo` e a assinatura de `presenca.pose` não mudam.
+
+`condicoes` informa carga e postura para aplicar as regras legadas de peso/regeneração.
+As ações `pessoal {ficha,xp,pocoesDelta?,operacaoId}` preservam a progressão dos serviços
+legados: o ID da operação fica salvo antes de enviar e impede repetição após reconectar.
+Isso mantém explicitamente a confiança anterior no progresso pessoal; não certifica preços,
+inventário ou missões como uma economia antifraude. HP, dano e recompensa de combate não
+entram nessa atualização. A cura da fonte é uma intenção separada, validada pela proximidade
+no servidor, e nenhuma atualização da ficha cura ou reinicia recargas.
+
+## 13. Menu da sessão: `menu` (0.10.0)
+
+O contrato 1 aceita a capacidade opcional `menu`. Só exiba uma saída própria se o host oferecer
+`host.menu`. Chame `host.menu.inicio(true)` quando o menu inicial com a saída aparecer e
+`host.menu.inicio(false)` ao sair dele. Depois de salvar, o botão Sair chama `host.menu.sair()`.
+O botão de voltar da partida continua a cargo do jogo. Jogos antigos recebem a saída do hospedeiro.
+
+O host cria um `criarMenuDeJogo({ alvo, sair, ativo, aoMudar })` por montagem. Encaminhe os
+eventos locais para `evento(nome)`, exponha `menu` e `tela` no host e chame `encerrar()` ao
+desmontar. Use um alvo que contenha também os menus e diálogos. Tela cheia nativa depende de
+um gesto do jogador. O hospedeiro precisa ocupar a área disponível mesmo se o pedido for recusado.
