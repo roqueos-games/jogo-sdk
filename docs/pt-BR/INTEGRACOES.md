@@ -406,5 +406,6 @@ O botão de voltar da partida continua a cargo do jogo. Jogos antigos recebem a 
 
 O host cria um `criarMenuDeJogo({ alvo, sair, ativo, aoMudar })` por montagem. Encaminhe os
 eventos locais para `evento(nome)`, exponha `menu` e `tela` no host e chame `encerrar()` ao
-desmontar. Use um alvo que contenha também os menus e diálogos. Tela cheia nativa depende de
-um gesto do jogador. O hospedeiro precisa ocupar a área disponível mesmo se o pedido for recusado.
+desmontar. Use um alvo que contenha também os menus e diálogos. Só peça tela cheia nativa
+quando a pessoa escolher essa ação. Iniciar ou reiniciar uma partida preserva o modo atual.
+O hospedeiro precisa ocupar a área disponível mesmo se o pedido for recusado.

@@ -5,7 +5,6 @@ export function criarMenuDeJogo({ sair, alvo, ativo = () => true, aoMudar = () =
   let vivo = true
   let nativa = false
   let pendente = false
-  let tentou = false
   const doc = alvo?.ownerDocument
   const pode = () => vivo && ativo()
   const cheia = () => !!alvo && doc?.fullscreenElement === alvo
@@ -24,7 +23,6 @@ export function criarMenuDeJogo({ sair, alvo, ativo = () => true, aoMudar = () =
   }
   async function alternarTelaCheia() {
     if (!pode() || pendente || !doc) return false
-    tentou = true
     pendente = true
     try {
       if (cheia()) {
@@ -70,13 +68,6 @@ export function criarMenuDeJogo({ sair, alvo, ativo = () => true, aoMudar = () =
       if (!vivo) return
       if (nome === 'game_start' || nome === 'game_restart') {
         aoMudar({ inicio: false })
-        if (
-          !tentou &&
-          !doc?.fullscreenElement &&
-          doc?.defaultView?.navigator.userActivation?.isActive
-        ) {
-          void alternarTelaCheia()
-        }
       } else if (['game_abandon', 'game_menu', 'game_end', 'game_over'].includes(nome)) {
         aoMudar({ inicio: true })
       }
