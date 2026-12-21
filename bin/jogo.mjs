@@ -5,6 +5,8 @@
 //   jogo assets importar [--apenas=a,b]   modelo de mercado -> GLB servido, com a origem fixada (0.4.0)
 //   jogo olho <rótulo> [--url=…] [--roteiro=…] [--segundos=5]
 //                                         fotos e quadro em desktop, celular e TV (0.4.0)
+//   jogo e2e [--url=…] [--raiz=#jogo] [--segundos=3]
+//                                         o jogo no Chromium, reprova erro e tela vazia (0.11.0)
 //
 // `--usage`, `--help` ou `-h` em qualquer nível mostram a ajuda e saem 0 sem rodar nada.
 // Opção que o comando não declara sai 2 antes de qualquer escrita (0.5.1): as opções de cada
@@ -78,6 +80,16 @@ async function main() {
     }
     console.log(`\n.olho/${r.rotulo}/resultado.json`)
     return r.cenarios.some((c) => c.erros.length) ? 1 : 0
+  }
+
+  if (comando === 'e2e') {
+    const { rodarE2E, relatar } = await import('../src/e2e-navegador.mjs')
+    const r = await rodarE2E(resolve('.'), {
+      url: opcoes.url,
+      raiz: opcoes.raiz,
+      segundos: opcoes.segundos === undefined ? undefined : Number(opcoes.segundos),
+    })
+    return relatar(r)
   }
 
   // Comando declarado em src/cli.js sem ramo aqui: erro do SDK, não do usuário.
