@@ -106,7 +106,14 @@ function pastaDosNavegadores() {
 
 async function abrirChromium(chromium, registrar) {
   // SwiftShader precisa do aviso explícito desde o Chrome 137 para servir WebGL sem placa.
-  const args = ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader']
+  // Câmera e microfone falsos (o padrão de teste do Chromium), com a permissão já dada: o agente
+  // não tem câmera, e o app de câmera escrevia NotFoundError no console (camera, 21/12/2026).
+  const args = [
+    '--ignore-gpu-blocklist',
+    '--enable-unsafe-swiftshader',
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
+  ]
   try {
     return await chromium.launch({ args })
   } catch (erro) {

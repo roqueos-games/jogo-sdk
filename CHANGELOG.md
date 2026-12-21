@@ -13,10 +13,13 @@ O contrato continua na versão 1; nada do runtime muda.
 - `src/e2e-navegador.mjs` é autocontido (só node e o Playwright do repo) e roda também como
   script: os jogos levam uma cópia em `scripts/e2e.mjs` em vez de subir o pin do SDK, porque os
   pins vão de v0.3.0 a v0.10.0-rc.4 e subir o SDK muda o runtime do jogo dentro do RoqueOS.
+- Câmera e microfone falsos do Chromium (`--use-fake-device-for-media-stream` e
+  `--use-fake-ui-for-media-stream`): o agente não tem câmera, e o app de câmera falhava com
+  `NotFoundError` no console.
 - Sem o Chromium da versão de Playwright do repo, usa o mais novo de `PLAYWRIGHT_BROWSERS_PATH`
   (o agente Linux da esteira traz o da 1.63.0).
 - `playwright@1.63.0` entra como devDependency, só para o teste (`test/e2e.test.js`, um jogo de
-  exemplo e cinco mutantes que têm de reprovar); `yarn mutantes` ganha cinco mutantes do e2e.
+  exemplo e seis mutantes que têm de reprovar); `yarn mutantes` ganha seis mutantes do e2e.
 
 ## Sem versão (18/11/2026)
 

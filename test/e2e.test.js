@@ -54,6 +54,17 @@ describe('jogo e2e', { timeout: 240000 }, () => {
     assert.equal(r.ok, true, erros(r))
   })
 
+  test('a página tem câmera falsa: getUserMedia dá o dispositivo de teste, também num agente sem câmera', async () => {
+    // O jogo só monta depois de ter a câmera de teste: sem ela, ou falha, ou fica esperando.
+    const camera = `const s = await navigator.mediaDevices.getUserMedia({ video: true })
+const [t] = s.getVideoTracks()
+if (!/fake/i.test(t.label)) throw new Error('câmera de verdade: ' + t.label)
+s.getTracks().forEach((x) => x.stop())
+${original}`
+    const r = await rodar(jogo('camera', camera))
+    assert.equal(r.ok, true, erros(r))
+  })
+
   test('mutante: o mount lança erro', async () => {
     const r = await rodar(jogo('lanca', `throw new Error('quebrou no mount')\n${original}`))
     assert.equal(r.ok, false)

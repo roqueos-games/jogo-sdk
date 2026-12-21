@@ -38,6 +38,7 @@ const MUTANTES = [
     (t) => t.replace('return r.width > 0 && r.height > 0', 'return true'),
     E2E,
   ],
+  ['e2e: sem câmera falsa', (t) => t.replace("'--use-fake-device-for-media-stream',", ''), E2E],
   [
     'e2e: ignora 404 da própria origem',
     (t) => t.replace('r.status() >= 400', 'r.status() >= 600'),
