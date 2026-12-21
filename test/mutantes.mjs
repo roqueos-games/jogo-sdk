@@ -15,7 +15,34 @@ const IMPORTADOR = fileURLToPath(new URL('../src/importador.js', import.meta.url
 const CONTRATO = fileURLToPath(new URL('../src/contrato.js', import.meta.url))
 const FALSO = fileURLToPath(new URL('../src/host/falso.js', import.meta.url))
 const PRESENCA = fileURLToPath(new URL('../src/host/presenca.js', import.meta.url))
+const E2E = fileURLToPath(new URL('../src/e2e-navegador.mjs', import.meta.url))
 const MUTANTES = [
+  [
+    'e2e: ignora o erro da página',
+    (t) => t.replace("page.on('pageerror', (e) => erros.push(`pageerror: ${e.message ?? e}`))", ''),
+    E2E,
+  ],
+  [
+    'e2e: ignora o erro do console',
+    (t) =>
+      t.replace("if (m.type() === 'error') erros.push", "if (m.type() === 'nunca') erros.push"),
+    E2E,
+  ],
+  [
+    'e2e: não confere a tela vazia',
+    (t) => t.replace('if (cores < CORES_MINIMAS) {', 'if (false) {'),
+    E2E,
+  ],
+  [
+    'e2e: não espera a raiz montar',
+    (t) => t.replace('return r.width > 0 && r.height > 0', 'return true'),
+    E2E,
+  ],
+  [
+    'e2e: ignora 404 da própria origem',
+    (t) => t.replace('r.status() >= 400', 'r.status() >= 600'),
+    E2E,
+  ],
   [
     'presenca: sem o teto de poses por segundo',
     (t) => t.replace('if (++contagem > POSES_POR_SEGUNDO) return false', '++contagem'),
@@ -177,7 +204,7 @@ const MUTANTES = [
 ]
 
 const originais = new Map(
-  [ALVO, MODELOS, GRAFICO, SOM, CARGA, CLI, IMPORTADOR, CONTRATO, FALSO, PRESENCA].map((a) => [
+  [ALVO, MODELOS, GRAFICO, SOM, CARGA, CLI, IMPORTADOR, CONTRATO, FALSO, PRESENCA, E2E].map((a) => [
     a,
     readFileSync(a, 'utf8'),
   ]),
@@ -193,6 +220,7 @@ const SUITE = new Map([
   [GRAFICO, 'test/grafico.test.js'],
   [SOM, 'test/som.test.js'],
   [CARGA, 'test/carga.test.js'],
+  [E2E, 'test/e2e.test.js'],
 ])
 let vivos = 0
 try {

@@ -59,6 +59,24 @@ export const COMANDOS = Object.freeze({
       },
     },
   },
+  e2e: {
+    uso: 'jogo e2e [--url=http://…] [--raiz=#jogo] [--segundos=3]',
+    resumo:
+      'abre o jogo no Chromium sem janela, com window.__ROS_E2E__, e sai 1 em erro de página ou de console, raiz sem montar ou tela vazia; fotos em artifacts/e2e/',
+    posicionais: { max: 0 },
+    opcoes: {
+      url: {
+        tipo: 'valor',
+        ajuda: 'o jogo já servido; sem ela o e2e sobe o `yarn dev` do jogo numa porta livre',
+      },
+      raiz: { tipo: 'valor', ajuda: 'o seletor onde o jogo monta (padrão #jogo)' },
+      segundos: {
+        tipo: 'valor',
+        ajuda: 'quanto tempo observa depois de montar (padrão 3)',
+        validar: (v) => (Number(v) >= 0 ? null : 'precisa ser um número maior ou igual a zero'),
+      },
+    },
+  },
 })
 
 /** Os grupos que só existem para agrupar subcomandos. */

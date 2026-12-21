@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.0 (21/12/2026)
+
+O contrato continua na versão 1; nada do runtime muda.
+
+- `jogo e2e`: abre o jogo no Chromium do Playwright sem janela, com `window.__ROS_E2E__`
+  semeado antes de qualquer script, sobre o `yarn dev` numa porta livre, em desktop e celular.
+  Sai 1 em erro de página, erro no console, pedido da própria origem com 4xx/5xx, raiz `#jogo`
+  sem filho visível ou tela vazia (foto com menos de 12 cores). Fotos e `resultado.json` em
+  `artifacts/e2e/`. Por quê: o gate dos jogos na esteira Jenkins era só lint, vitest e
+  `jogo check`; nada provava que o jogo abre num navegador (roqueribeiro/roqueos-ecosystem#94).
+- `src/e2e-navegador.mjs` é autocontido (só node e o Playwright do repo) e roda também como
+  script: os jogos levam uma cópia em `scripts/e2e.mjs` em vez de subir o pin do SDK, porque os
+  pins vão de v0.3.0 a v0.10.0-rc.4 e subir o SDK muda o runtime do jogo dentro do RoqueOS.
+- Sem o Chromium da versão de Playwright do repo, usa o mais novo de `PLAYWRIGHT_BROWSERS_PATH`
+  (o agente Linux da esteira traz o da 1.63.0).
+- `playwright@1.63.0` entra como devDependency, só para o teste (`test/e2e.test.js`, um jogo de
+  exemplo e cinco mutantes que têm de reprovar); `yarn mutantes` ganha cinco mutantes do e2e.
+
 ## Sem versão (18/11/2026)
 
 Só documentação; nenhum código, configuração ou CI muda, e o contrato continua na versão 1.
